@@ -27,9 +27,9 @@ import java.util.regex.Pattern;
  * <p>这类校验放过滤器的原因和大小闸门一样：它是**请求头层面**的准入，
  * 跟业务无关。放进 Controller 会让那一层出现第一个判断，开始长成第二份业务逻辑。
  *
- * <p>契约要求的形状很具体，别写简了：整体 message 是「请求头不合法」，
- * fieldErrors 的字段路径是 {@code /headers/Idempotency-Key}（**请求头路径这么写**），
- * 子码是 {@code NOT_SUPPORTED}（不是业务码）。
+ * <p>规格 §3.4：注册、登录、所有 GET、删除对话、AI 预约草稿**不接受**幂等键，
+ * 携带即 {@code 400 INVALID_ARGUMENT}，{@code field="/headers/Idempotency-Key"}，
+ * 字段级子码 {@code NOT_ALLOWED}（不是业务码）。
  */
 @Component
 @Order(IdempotencyKeyNotSupportedFilter.FILTER_ORDER)
@@ -68,7 +68,7 @@ public class IdempotencyKeyNotSupportedFilter extends OncePerRequestFilter {
                 || ("DELETE".equals(method) && DELETE_CONVERSATION.matcher(uri).matches());
         if (rejectsKey && request.getHeader(HEADER_NAME) != null) {
             writer.write(request, response, ErrorCode.INVALID_ARGUMENT, "请求头不合法",
-                    List.of(FieldErrors.notSupported(FieldErrors.headerPath(HEADER_NAME), "该操作不接受幂等键")),
+                    List.of(FieldErrors.notAllowed(FieldErrors.headerPath(HEADER_NAME), "该操作不接受幂等键")),
                     Map.of());
             return;
         }
