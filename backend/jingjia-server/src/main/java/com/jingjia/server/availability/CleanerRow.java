@@ -1,14 +1,42 @@
 package com.jingjia.server.availability;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 public class CleanerRow {
 
     private Long cleanerId;
     private String displayName;
     private Integer commuteMinutes;
+    private boolean enabled;
+    private String qualificationStatus;
+    private LocalDate healthCertValidUntil;
     private Long ratingCount;
     private BigDecimal ratingAvg;
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public String getQualificationStatus() {
+        return qualificationStatus;
+    }
+
+    public void setQualificationStatus(String qualificationStatus) {
+        this.qualificationStatus = qualificationStatus;
+    }
+
+    public LocalDate getHealthCertValidUntil() {
+        return healthCertValidUntil;
+    }
+
+    public void setHealthCertValidUntil(LocalDate healthCertValidUntil) {
+        this.healthCertValidUntil = healthCertValidUntil;
+    }
 
     public Long getCleanerId() {
         return cleanerId;

@@ -4,7 +4,6 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -12,16 +11,14 @@ import java.util.List;
 public interface AvailabilityMapper {
 
     @Select("<script>SELECT c.user_id AS cleaner_id, c.display_name, c.commute_minutes, "
+            + "c.enabled, c.qualification_status, c.health_cert_valid_until, "
             + "COALESCE(r.rating_count, 0) AS rating_count, r.rating_avg "
             + "FROM t_cleaner c "
             + "LEFT JOIN (SELECT cleaner_id, COUNT(*) AS rating_count, ROUND(AVG(rating), 2) AS rating_avg "
             + "FROM t_order_review GROUP BY cleaner_id) r ON r.cleaner_id = c.user_id "
-            + "WHERE c.enabled = 1 AND c.qualification_status = 'APPROVED' "
-            + "AND c.health_cert_valid_until IS NOT NULL AND c.health_cert_valid_until >= #{today} "
-            + "<if test='cleanerId != null'> AND c.user_id = #{cleanerId}</if> "
+            + "<where><if test='cleanerId != null'> c.user_id = #{cleanerId}</if></where> "
             + "ORDER BY c.user_id ASC</script>")
-    List<CleanerRow> listQualifiedCleaners(@Param("today") LocalDate today,
-                                           @Param("cleanerId") Long cleanerId);
+    List<CleanerRow> listCandidateCleaners(@Param("cleanerId") Long cleanerId);
 
     @Select("SELECT window_start, window_end FROM t_cleaner_window "
             + "WHERE cleaner_id = #{cleanerId} "

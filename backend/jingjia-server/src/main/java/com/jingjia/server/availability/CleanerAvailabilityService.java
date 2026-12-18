@@ -9,6 +9,7 @@ import com.jingjia.server.catalog.ServiceItemMapper;
 import com.jingjia.server.catalog.ServiceItemTierRow;
 import com.jingjia.server.catalog.ServiceTier;
 import com.jingjia.server.catalog.TierPricingResolver;
+import com.jingjia.server.cleaner.CleanerQualificationGate;
 import com.jingjia.server.house.HouseEntity;
 import com.jingjia.server.house.HouseMapper;
 import com.jingjia.server.user.UserEntity;
@@ -86,7 +87,11 @@ public class CleanerAvailabilityService {
         LocalDate today = LocalDate.now(clock.withZone(SERVICE_ZONE));
 
         List<CleanerAvailability> cleaners = new ArrayList<>();
-        for (CleanerRow cleaner : mapper.listQualifiedCleaners(today, cleanerFilter)) {
+        for (CleanerRow cleaner : mapper.listCandidateCleaners(cleanerFilter)) {
+            if (!CleanerQualificationGate.isQualified(cleaner.isEnabled(),
+                    cleaner.getQualificationStatus(), cleaner.getHealthCertValidUntil(), today)) {
+                continue;
+            }
             List<ServiceStartRange> ranges = rangesFor(cleaner, dayStart, dayEnd, totalMinutes);
             if (ranges.isEmpty()) {
                 continue;
