@@ -2,13 +2,16 @@ package com.jingjia.server.security;
 
 import com.jingjia.common.error.ErrorCode;
 import com.jingjia.server.web.ApiErrorWriter;
+import com.jingjia.server.web.RequestIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.io.IOException;
 import java.util.List;
@@ -32,18 +35,39 @@ public class ApiAuthenticationEntryPoint implements AuthenticationEntryPoint {
     private static final Logger log = LoggerFactory.getLogger(ApiAuthenticationEntryPoint.class);
 
     private final ApiErrorWriter writer;
+    private final ObjectProvider<RequestMappingHandlerMapping> handlerMappings;
 
-    public ApiAuthenticationEntryPoint(ApiErrorWriter writer) {
+    public ApiAuthenticationEntryPoint(ApiErrorWriter writer,
+                                       ObjectProvider<RequestMappingHandlerMapping> handlerMappings) {
         this.writer = writer;
+        this.handlerMappings = handlerMappings;
     }
 
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response,
                          AuthenticationException authException) throws IOException {
+        String requestId = RequestIdFilter.currentRequestId(request);
+        if (!hasMappedHandler(request)) {
+            log.info("路径不存在 requestId={} path={}", requestId, request.getRequestURI());
+            writer.write(request, response, ErrorCode.RESOURCE_NOT_FOUND, null, List.of(), Map.of());
+            return;
+        }
         // 只记类型，不记凭证内容
         log.info("未认证 requestId={} 原因类型={}",
-                com.jingjia.server.web.RequestIdFilter.currentRequestId(request),
-                authException.getClass().getSimpleName());
+                requestId, authException.getClass().getSimpleName());
         writer.write(request, response, ErrorCode.UNAUTHENTICATED, null, List.of(), Map.of());
+    }
+
+    /** 未映射的路径不属于受保护接口：直接 404，而不是先要求认证。 */
+    private boolean hasMappedHandler(HttpServletRequest request) {
+        RequestMappingHandlerMapping mapping = handlerMappings.getIfAvailable();
+        if (mapping == null) {
+            return true;
+        }
+        try {
+            return mapping.getHandler(request) != null;
+        } catch (Exception e) {
+            return true;
+        }
     }
 }
