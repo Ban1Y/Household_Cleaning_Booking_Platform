@@ -74,7 +74,25 @@ public class CommandExecutor {
         long actorId = currentActorId();
         IdempotencyKey key = IdempotencyKey.parse(rawKey);
         String digest = requestDigest.compute(spec, body);
+        return executeWithDigest(actorId, spec, key, digest, requestId, action, visibility);
+    }
 
+    /**
+     * 跑一条带内容哈希的命令（multipart 上传等）：摘要为
+     * {@code SHA-256(method + path + SHA-256(canonicalJson(content)))}，其余流程与 {@link #execute} 相同。
+     */
+    public <T> CommandResult executeWithContentHash(CommandSpec spec, String rawKey, Object content,
+                                                    String requestId, CommandAction<T> action,
+                                                    ReplayVisibility visibility) {
+        long actorId = currentActorId();
+        IdempotencyKey key = IdempotencyKey.parse(rawKey);
+        String digest = requestDigest.computeWithContentHash(spec, content);
+        return executeWithDigest(actorId, spec, key, digest, requestId, action, visibility);
+    }
+
+    private <T> CommandResult executeWithDigest(long actorId, CommandSpec spec, IdempotencyKey key, String digest,
+                                                String requestId, CommandAction<T> action,
+                                                ReplayVisibility visibility) {
         IdempotencyRecord existing = idempotencyMapper.findByScope(actorId, spec.operationId(), key.value());
         if (existing != null) {
             return replay(existing, digest, spec, visibility);
