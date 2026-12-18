@@ -1,16 +1,19 @@
 package com.jingjia.server.command;
 
 import com.jingjia.server.web.ApiResponse;
+import com.jingjia.server.web.RequestIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
+import java.util.UUID;
 
 /**
  * 把 {@link CommandResult} 拼成 HTTP 响应。重放时附带 {@code Idempotency-Replayed: true}
- * 与 {@code Original-Request-Id: <原 requestId>}；响应体中的 requestId 使用本次请求的编号。
+ * 与 {@code Original-Request-Id: <原 requestId>}；
+ * 按规格 §3.4，重放返回原响应 JSON（含原 requestId），响应头 {@code X-Request-Id} 仍是本次请求编号。
  */
 public final class CommandResponses {
 
@@ -33,6 +36,12 @@ public final class CommandResponses {
                 builder.header(HEADER_ORIGINAL_REQUEST_ID, result.originalRequestId());
             }
         }
-        return builder.body(ApiResponse.of(request, result.data()));
+        String requestId = result.replayed() && result.originalRequestId() != null
+                ? result.originalRequestId()
+                : RequestIdFilter.currentRequestId(request);
+        if (requestId == null) {
+            requestId = UUID.randomUUID().toString();
+        }
+        return builder.body(new ApiResponse<>(requestId, result.data()));
     }
 }
