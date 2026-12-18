@@ -1,0 +1,100 @@
+# =============================================================================
+# 净家（jingjia）配置样例（本仓库唯一一份配置事实来源）
+#
+# 用法：application.yml 通过 spring.config.import 加载本文件。
+# 规矩：不出现任何真实密码/密钥。敏感项一律写成 ${ENV_VAR:默认值}，由环境变量注入；
+# 本地演示环境的 .env 由 backend/deploy/New-DemoEnv.ps1 生成。
+# =============================================================================
+
+server:
+  port: 18080
+
+spring:
+  application:
+    name: jingjia
+  datasource:
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:jingjia_demo}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=DISABLED&allowPublicKeyRetrieval=true
+    username: ${DB_USERNAME:jingjia_app}
+    password: ${DB_PASSWORD:}
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+      connection-init-sql: "SET SESSION innodb_lock_wait_timeout = 5"
+  flyway:
+    enabled: true
+    locations: classpath:db/migration,classpath:db/seed
+    placeholders:
+      seedPasswordHash: ${SEED_PASSWORD_HASH:}
+    clean-disabled: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+      file-size-threshold: 0B
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+    read:
+      strict-duplicate-detection: true
+  mvc:
+    throw-exception-if-no-handler-found: true
+  web:
+    resources:
+      add-mappings: false
+  sql:
+    init:
+      mode: never
+  # Spring AI 模型连接占位（凭据只从环境变量读取，仓库中永远只有占位）：
+  ai:
+    chat:
+      base-url: ${MODEL_BASE_URL:}
+      api-key: ${MODEL_API_KEY:}
+      model: ${MODEL_NAME:deepseek-chat}
+    embedding:
+      base-url: ${EMBEDDING_BASE_URL:}
+      api-key: ${EMBEDDING_API_KEY:}
+      model: ${EMBEDDING_MODEL:}
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+
+jingjia:
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: jingjia
+    audience: jingjia-api
+    ttl-seconds: 1800
+  knowledge:
+    storage-path: ${JINGJIA_KNOWLEDGE_STORAGE:./data/knowledge}
+  certificates:
+    storage-path: ${JINGJIA_CERTIFICATE_STORAGE:./data/certificates}
+  ai:
+    enabled: ${JINGJIA_BOOKING_AI_ENABLED:false}
+    quote:
+      enabled: ${JINGJIA_QUOTE_AI_ENABLED:false}
+    max-concurrency: 2
+    timeout-seconds: 20
+    booking:
+      rate-limit-per-minute: 6
+    conversation:
+      rate-limit-per-minute: 12
+      max-turns: 100
+      max-conversations: 30
+      lease-seconds: 60
+  vector:
+    enabled: ${JINGJIA_EMBEDDING_ENABLED:false}
+    host: ${VECTOR_HOST:127.0.0.1}
+    port: ${VECTOR_PORT:6379}
+  tasks:
+    accept-expiry-tick: 30s
+    quote-expiry-tick: 30s
+    qualification-expiry-tick: 1h
+    job-poll-interval: 2s
+    conversation-reaper-tick: 30s
+
+logging:
+  level:
+    root: INFO
+    com.jingjia: DEBUG
+    org.springframework.jdbc.core: INFO
+    org.springframework.ai: INFO
