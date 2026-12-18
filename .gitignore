@@ -1,0 +1,43 @@
+# 文档与参考项目（仅本地保留，不上传代码仓库）
+/docs/
+/Reference_project/
+
+# 依赖与构建产物
+backend/**/target/
+target/
+*.iml
+frontend/admin-web/node_modules/
+node_modules/
+frontend/admin-web/dist/
+frontend/admin-web/dist-demo/
+dist/
+dist-demo/
+frontend/admin-web/.preview-feedback/
+.preview-feedback/
+
+# 本地环境与密钥（.env 由 New-DemoEnv.ps1 生成，禁止提交）
+.env
+.env.*
+*.env
+!.env.example
+!frontend/admin-web/.env.demo
+application-local.yml
+application-local.properties
+application-secret.yml
+application-secret.properties
+*.pem
+*.key
+*.p12
+
+# 运行时数据
+data/
+*.log
+
+# 微信开发者工具私有配置
+project.private.config.json
+
+# IDE 与系统文件
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
