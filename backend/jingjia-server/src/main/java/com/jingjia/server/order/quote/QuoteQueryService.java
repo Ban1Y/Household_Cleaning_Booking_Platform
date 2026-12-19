@@ -1,0 +1,100 @@
+package com.jingjia.server.order.quote;
+
+import com.jingjia.common.error.ApiException;
+import com.jingjia.common.error.FieldErrors;
+import com.jingjia.common.identity.Role;
+import com.jingjia.server.catalog.AreaFormat;
+import com.jingjia.server.catalog.MoneyFormat;
+import com.jingjia.server.order.OrderAccess;
+import com.jingjia.server.order.OrderInputs;
+import com.jingjia.server.order.OrderRow;
+import com.jingjia.server.order.lifecycle.OrderLifecycleMapper;
+import com.jingjia.server.user.UserMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.MultiValueMap;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+
+/** 报价列表查询（规格 §6.7.1）。 */
+@Service
+public class QuoteQueryService {
+
+    private static final Set<String> ALLOWED_PARAMS = Set.of("page", "pageSize");
+
+    private final QuoteMapper quotes;
+    private final OrderLifecycleMapper orders;
+    private final UserMapper users;
+
+    public QuoteQueryService(QuoteMapper quotes, OrderLifecycleMapper orders, UserMapper users) {
+        this.quotes = quotes;
+        this.orders = orders;
+        this.users = users;
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public QuoteListResult list(long actorId, String rawOrderId, MultiValueMap<String, String> query) {
+        Role role = OrderAccess.requireClientRole(actorId, users);
+        long orderId = OrderInputs.id(rawOrderId);
+        OrderRow order = orders.find(orderId);
+        OrderAccess.requireVisible(order, actorId, role);
+        int page = parsePaging(query.getFirst("page"), "page", 1, 10000);
+        int pageSize = parsePaging(query.getFirst("pageSize"), "pageSize", 20, 100);
+        for (var entry : query.entrySet()) {
+            if (!ALLOWED_PARAMS.contains(entry.getKey()) || entry.getValue().size() != 1) {
+                throw ApiException.invalid(FieldErrors.notAllowed(
+                        "/" + entry.getKey(), "本接口不接受该查询参数或重复参数"));
+            }
+        }
+        List<QuoteView> items = new ArrayList<>();
+        for (QuoteRow row : quotes.list(orderId, pageSize, (page - 1) * pageSize)) {
+            items.add(QuoteView.from(row, snapshots(row.getId())));
+        }
+        long total = quotes.count(orderId);
+        return new QuoteListResult(items, page, pageSize, total);
+    }
+
+    private List<QuoteItemSnapshot> snapshots(long quoteId) {
+        List<QuoteItemSnapshot> result = new ArrayList<>();
+        for (QuoteItemRow row : quotes.findItems(quoteId)) {
+            result.add(new QuoteItemSnapshot(
+                    row.getLineKey(),
+                    String.valueOf(row.getSourceItemId()),
+                    row.getNameSnapshot(),
+                    row.getPricingMode(),
+                    AreaFormat.format(row.getAreaSqm()),
+                    MoneyFormat.format(row.getUnitPrice()),
+                    row.getCurrency(),
+                    row.getQuantity(),
+                    row.getDurationMinutes(),
+                    row.getLineMinutes(),
+                    row.isExtra()));
+        }
+        result.sort(Comparator.comparing(QuoteItemSnapshot::lineKey));
+        return List.copyOf(result);
+    }
+
+    private static int parsePaging(String raw, String field, int fallback, int max) {
+        if (raw == null) {
+            return fallback;
+        }
+        if (!raw.matches("[1-9][0-9]{0,8}")) {
+            throw ApiException.invalid(FieldErrors.outOfRange(
+                    "/" + field, "分页参数超出范围"));
+        }
+        int value;
+        try {
+            value = Integer.parseInt(raw);
+        } catch (NumberFormatException e) {
+            throw ApiException.invalid(FieldErrors.outOfRange("/" + field, "分页参数超出范围"));
+        }
+        if (value > max) {
+            throw ApiException.invalid(FieldErrors.outOfRange("/" + field, "分页参数超出范围"));
+        }
+        return value;
+    }
+}
