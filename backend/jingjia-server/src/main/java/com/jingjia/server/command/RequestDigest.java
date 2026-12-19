@@ -47,6 +47,11 @@ public class RequestDigest {
         return sha256Hex(spec.method() + spec.path() + sha256Hex(canonicalJson(content)));
     }
 
+    /** 对任意内容对象取规范 JSON 的 SHA-256 十六进制小写（报价 contentHash 等固定契约）。 */
+    public String contentHash(Object content) {
+        return sha256Hex(canonicalJson(content));
+    }
+
     /** 规范 JSON 文本（对象键按码点升序、无多余空白）。 */
     public String canonicalJson(Object body) {
         if (body == null) {
