@@ -13,6 +13,7 @@ import com.jingjia.server.order.OrderRow;
 import com.jingjia.server.order.OrderState;
 import com.jingjia.server.order.OrderTimes;
 import com.jingjia.server.order.RulesSnapshot;
+import com.jingjia.server.order.exception.ExceptionView;
 import com.jingjia.server.order.quote.QuoteItemRow;
 import com.jingjia.server.order.quote.QuoteItemSnapshot;
 import com.jingjia.server.user.UserMapper;
@@ -123,7 +124,7 @@ public class OrderQueryService {
                 review,
                 mapper.findOperations(row.getId()).stream().map(OrderOperationView::from).toList(),
                 mapper.findStateLogs(row.getId()).stream().map(OrderStateLogView::from).toList(),
-                mapper.findExceptions(row.getId()).stream().map(OrderExceptionView::from).toList(),
+                mapper.findExceptions(row.getId()).stream().map(ExceptionView::from).toList(),
                 UtcTimes.format(row.getCreatedAt()),
                 UtcTimes.format(row.getUpdatedAt()));
     }

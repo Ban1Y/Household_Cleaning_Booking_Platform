@@ -1,9 +1,9 @@
-package com.jingjia.server.order.query;
+package com.jingjia.server.order.exception;
 
 import com.jingjia.server.web.UtcTimes;
 
-/** 订单异常视图（规格 §6.11.5 ExceptionView）。 */
-public record OrderExceptionView(
+/** 异常记录视图（规格 §6.11.5 ExceptionView）。 */
+public record ExceptionView(
         String exceptionId,
         String type,
         String orderId,
@@ -16,8 +16,8 @@ public record OrderExceptionView(
         boolean resolved,
         String createdAt) {
 
-    public static OrderExceptionView from(OrderExceptionRow row) {
-        return new OrderExceptionView(
+    public static ExceptionView from(OrderExceptionRow row) {
+        return new ExceptionView(
                 String.valueOf(row.getId()),
                 row.getType(),
                 String.valueOf(row.getOrderId()),

@@ -3,6 +3,7 @@ package com.jingjia.server.order.query;
 import com.jingjia.server.order.OrderOperationRow;
 import com.jingjia.server.order.OrderRow;
 import com.jingjia.server.order.OrderStateLogRow;
+import com.jingjia.server.order.exception.OrderExceptionRow;
 import com.jingjia.server.order.quote.QuoteItemRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;

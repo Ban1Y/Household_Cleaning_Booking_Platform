@@ -1,8 +1,8 @@
-package com.jingjia.server.order.query;
+package com.jingjia.server.order.exception;
 
 import java.time.LocalDateTime;
 
-/** t_order_exception 行的投影。 */
+/** t_order_exception 行的 Java 投影。 */
 public class OrderExceptionRow {
 
     private Long id;

@@ -2,6 +2,7 @@ package com.jingjia.server.order.query;
 
 import com.jingjia.server.order.BookingItemSnapshot;
 import com.jingjia.server.order.RulesSnapshot;
+import com.jingjia.server.order.exception.ExceptionView;
 import com.jingjia.server.order.quote.QuoteItemSnapshot;
 
 import java.util.List;
@@ -36,7 +37,7 @@ public record OrderDetail(
         OrderReviewView review,
         List<OrderOperationView> operations,
         List<OrderStateLogView> stateLog,
-        List<OrderExceptionView> exceptions,
+        List<ExceptionView> exceptions,
         String createdAt,
         String updatedAt) {
 }
