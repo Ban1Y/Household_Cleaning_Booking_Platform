@@ -10,7 +10,8 @@ public enum OrderAction {
     DECLINE("declineOrder", "decline", "DECLINE_ORDER", Role.CLEANER, Set.of("RESERVED"), "CANCELLED"),
     CANCEL("cancelOrder", "cancel", "CANCEL_ORDER", Role.EMPLOYER, Set.of("RESERVED", "ACCEPTED"), "CANCELLED"),
     DEPART("departOrder", "depart", "DEPART_ORDER", Role.CLEANER, Set.of("ACCEPTED"), "EN_ROUTE"),
-    ARRIVE("arriveOrder", "arrive", "ARRIVE_ORDER", Role.CLEANER, Set.of("EN_ROUTE"), "ARRIVED");
+    ARRIVE("arriveOrder", "arrive", "ARRIVE_ORDER", Role.CLEANER, Set.of("EN_ROUTE"), "ARRIVED"),
+    CLOSE("closeOrder", "close", "CLOSE_ORDER", Role.EMPLOYER, Set.of("COMPLETED"), "CLOSED");
 
     private final String operationId;
     private final String pathSegment;

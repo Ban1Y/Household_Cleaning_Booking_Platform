@@ -33,7 +33,9 @@ public class OrderLifecycleController {
     @ModelAttribute
     public void authorizeBeforeBody(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
         long actorId = actorId(jwt);
-        Role required = request.getRequestURI().endsWith("/cancel") ? Role.EMPLOYER : Role.CLEANER;
+        String uri = request.getRequestURI();
+        Role required = uri.endsWith("/cancel") || uri.endsWith("/close")
+                ? Role.EMPLOYER : Role.CLEANER;
         service.currentRole(actorId, required);
     }
 
@@ -85,6 +87,16 @@ public class OrderLifecycleController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             HttpServletRequest request) {
         return command(jwt, orderId, OrderAction.ARRIVE, body, key, request);
+    }
+
+    @PostMapping("/{orderId}/close")
+    public ResponseEntity<ApiResponse<JsonNode>> close(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("orderId") String orderId,
+            @RequestBody JsonNode body,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key,
+            HttpServletRequest request) {
+        return command(jwt, orderId, OrderAction.CLOSE, body, key, request);
     }
 
     private ResponseEntity<ApiResponse<JsonNode>> command(Jwt jwt, String orderId, OrderAction action,
