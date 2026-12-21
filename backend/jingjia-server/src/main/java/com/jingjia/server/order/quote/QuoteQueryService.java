@@ -1,6 +1,7 @@
 package com.jingjia.server.order.quote;
 
 import com.jingjia.common.error.ApiException;
+import com.jingjia.common.error.ErrorCode;
 import com.jingjia.common.error.FieldErrors;
 import com.jingjia.common.identity.Role;
 import com.jingjia.server.catalog.AreaFormat;
@@ -9,6 +10,7 @@ import com.jingjia.server.order.OrderAccess;
 import com.jingjia.server.order.OrderInputs;
 import com.jingjia.server.order.OrderRow;
 import com.jingjia.server.order.lifecycle.OrderLifecycleMapper;
+import com.jingjia.server.security.AdminAccess;
 import com.jingjia.server.user.UserMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -29,11 +31,14 @@ public class QuoteQueryService {
     private final QuoteMapper quotes;
     private final OrderLifecycleMapper orders;
     private final UserMapper users;
+    private final AdminAccess adminAccess;
 
-    public QuoteQueryService(QuoteMapper quotes, OrderLifecycleMapper orders, UserMapper users) {
+    public QuoteQueryService(QuoteMapper quotes, OrderLifecycleMapper orders,
+                             UserMapper users, AdminAccess adminAccess) {
         this.quotes = quotes;
         this.orders = orders;
         this.users = users;
+        this.adminAccess = adminAccess;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -42,20 +47,40 @@ public class QuoteQueryService {
         long orderId = OrderInputs.id(rawOrderId);
         OrderRow order = orders.find(orderId);
         OrderAccess.requireVisible(order, actorId, role);
-        int page = parsePaging(query.getFirst("page"), "page", 1, 10000);
-        int pageSize = parsePaging(query.getFirst("pageSize"), "pageSize", 20, 100);
-        for (var entry : query.entrySet()) {
-            if (!ALLOWED_PARAMS.contains(entry.getKey()) || entry.getValue().size() != 1) {
-                throw ApiException.invalid(FieldErrors.notAllowed(
-                        "/" + entry.getKey(), "本接口不接受该查询参数或重复参数"));
-            }
+        int[] paging = parsePaging(query);
+        return page(orderId, paging[0], paging[1]);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public QuoteListResult adminList(long actorId, String rawOrderId, MultiValueMap<String, String> query) {
+        adminAccess.require(actorId);
+        long orderId = OrderInputs.id(rawOrderId);
+        if (orders.find(orderId) == null) {
+            throw ApiException.of(ErrorCode.RESOURCE_NOT_FOUND);
         }
+        int[] paging = parsePaging(query);
+        return page(orderId, paging[0], paging[1]);
+    }
+
+    private QuoteListResult page(long orderId, int page, int pageSize) {
         List<QuoteView> items = new ArrayList<>();
         for (QuoteRow row : quotes.list(orderId, pageSize, (page - 1) * pageSize)) {
             items.add(QuoteView.from(row, snapshots(row.getId())));
         }
         long total = quotes.count(orderId);
         return new QuoteListResult(items, page, pageSize, total);
+    }
+
+    private static int[] parsePaging(MultiValueMap<String, String> query) {
+        for (var entry : query.entrySet()) {
+            if (!ALLOWED_PARAMS.contains(entry.getKey()) || entry.getValue().size() != 1) {
+                throw ApiException.invalid(FieldErrors.notAllowed(
+                        "/" + entry.getKey(), "本接口不接受该查询参数或重复参数"));
+            }
+        }
+        return new int[]{
+                parsePaging(query.getFirst("page"), "page", 1, 10000),
+                parsePaging(query.getFirst("pageSize"), "pageSize", 20, 100)};
     }
 
     private List<QuoteItemSnapshot> snapshots(long quoteId) {

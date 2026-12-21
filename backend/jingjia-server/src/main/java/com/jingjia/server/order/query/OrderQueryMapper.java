@@ -5,6 +5,7 @@ import com.jingjia.server.order.OrderRow;
 import com.jingjia.server.order.OrderStateLogRow;
 import com.jingjia.server.order.exception.OrderExceptionRow;
 import com.jingjia.server.order.quote.QuoteItemRow;
+import com.jingjia.server.review.ReviewRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -50,6 +51,13 @@ public interface OrderQueryMapper {
                        @Param("startFrom") LocalDateTime startFrom,
                        @Param("endExclusive") LocalDateTime endExclusive);
 
+    @Select("SELECT " + COLUMNS + " FROM t_service_order "
+            + "ORDER BY created_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}")
+    List<OrderRow> listAll(@Param("limit") int limit, @Param("offset") int offset);
+
+    @Select("SELECT COUNT(*) FROM t_service_order")
+    long countAll();
+
     @Select("SELECT id, order_id, from_state, to_state, action, actor_id, request_id, created_at "
             + "FROM t_order_state_log WHERE order_id = #{orderId} ORDER BY id ASC")
     List<OrderStateLogRow> findStateLogs(@Param("orderId") long orderId);
@@ -65,7 +73,7 @@ public interface OrderQueryMapper {
 
     @Select("SELECT id, order_id, employer_id, cleaner_id, rating, content, tags, anonymous, created_at "
             + "FROM t_order_review WHERE order_id = #{orderId}")
-    OrderReviewRow findReview(@Param("orderId") long orderId);
+    ReviewRow findReview(@Param("orderId") long orderId);
 
     @Select("SELECT version FROM t_order_quote WHERE id = #{quoteId} AND order_id = #{orderId}")
     Integer findQuoteVersion(@Param("quoteId") long quoteId, @Param("orderId") long orderId);

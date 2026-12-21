@@ -4,6 +4,7 @@ import com.jingjia.server.order.BookingItemSnapshot;
 import com.jingjia.server.order.RulesSnapshot;
 import com.jingjia.server.order.exception.ExceptionView;
 import com.jingjia.server.order.quote.QuoteItemSnapshot;
+import com.jingjia.server.review.ReviewView;
 
 import java.util.List;
 
@@ -34,10 +35,46 @@ public record OrderDetail(
         String actualStart,
         String actualFinish,
         String serviceResult,
-        OrderReviewView review,
+        ReviewView review,
         List<OrderOperationView> operations,
         List<OrderStateLogView> stateLog,
         List<ExceptionView> exceptions,
         String createdAt,
         String updatedAt) {
+
+    /** 运营视图强制脱敏：隐藏地址、服务结果与操作流水。 */
+    public OrderDetail redacted() {
+        return new OrderDetail(
+                orderId,
+                orderNo,
+                state,
+                rowVersion,
+                employerId,
+                houseId,
+                cleanerId,
+                serviceStart,
+                occupiedStart,
+                committedEnd,
+                effectiveEnd,
+                approvedQuoteId,
+                approvedQuoteVersion,
+                approvedItems,
+                pendingQuoteId,
+                acceptDeadline,
+                null,
+                houseLabel,
+                layout,
+                areaSqm,
+                bookingItems,
+                rulesSnapshot,
+                actualStart,
+                actualFinish,
+                null,
+                review,
+                List.of(),
+                stateLog,
+                exceptions,
+                createdAt,
+                updatedAt);
+    }
 }

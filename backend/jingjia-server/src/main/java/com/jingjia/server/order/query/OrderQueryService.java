@@ -16,6 +16,9 @@ import com.jingjia.server.order.RulesSnapshot;
 import com.jingjia.server.order.exception.ExceptionView;
 import com.jingjia.server.order.quote.QuoteItemRow;
 import com.jingjia.server.order.quote.QuoteItemSnapshot;
+import com.jingjia.server.review.ReviewRow;
+import com.jingjia.server.review.ReviewView;
+import com.jingjia.server.security.AdminAccess;
 import com.jingjia.server.user.UserMapper;
 import com.jingjia.server.web.UtcTimes;
 import org.springframework.stereotype.Service;
@@ -38,15 +41,19 @@ import java.util.Set;
 public class OrderQueryService {
 
     private static final Set<String> ALLOWED_PARAMS = Set.of("page", "pageSize", "state", "from", "to");
+    private static final Set<String> ADMIN_ALLOWED_PARAMS = Set.of("page", "pageSize");
 
     private final OrderQueryMapper mapper;
     private final UserMapper users;
     private final ObjectMapper objectMapper;
+    private final AdminAccess adminAccess;
 
-    public OrderQueryService(OrderQueryMapper mapper, UserMapper users, ObjectMapper objectMapper) {
+    public OrderQueryService(OrderQueryMapper mapper, UserMapper users,
+                             ObjectMapper objectMapper, AdminAccess adminAccess) {
         this.mapper = mapper;
         this.users = users;
         this.objectMapper = objectMapper;
+        this.adminAccess = adminAccess;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -73,6 +80,29 @@ public class OrderQueryService {
         return detailView(row);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public OrderListResult adminList(long actorId, MultiValueMap<String, String> query) {
+        adminAccess.require(actorId);
+        int[] paging = parseAdminPaging(query);
+        List<OrderSummary> items = mapper
+                .listAll(paging[1], (paging[0] - 1) * paging[1]).stream()
+                .map(OrderQueryService::summary)
+                .toList();
+        long total = mapper.countAll();
+        return new OrderListResult(items, paging[0], paging[1], total);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public OrderDetail adminDetail(long actorId, String rawOrderId) {
+        adminAccess.require(actorId);
+        long orderId = OrderInputs.id(rawOrderId);
+        OrderRow row = mapper.find(orderId);
+        if (row == null) {
+            throw ApiException.of(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+        return detailView(row).redacted();
+    }
+
     // ------------------------------------------------------------------ 组装
 
     private OrderDetail detailView(OrderRow row) {
@@ -92,8 +122,8 @@ public class OrderQueryService {
         RulesSnapshot rulesSnapshot = objectMapper.readValue(
                 row.getRulesSnapshotJson(), RulesSnapshot.class);
 
-        OrderReviewRow reviewRow = mapper.findReview(row.getId());
-        OrderReviewView review = reviewRow == null ? null : reviewView(reviewRow);
+        ReviewRow reviewRow = mapper.findReview(row.getId());
+        ReviewView review = reviewRow == null ? null : ReviewView.from(reviewRow, objectMapper);
 
         return new OrderDetail(
                 String.valueOf(row.getId()),
@@ -127,21 +157,6 @@ public class OrderQueryService {
                 mapper.findExceptions(row.getId()).stream().map(ExceptionView::from).toList(),
                 UtcTimes.format(row.getCreatedAt()),
                 UtcTimes.format(row.getUpdatedAt()));
-    }
-
-    private OrderReviewView reviewView(OrderReviewRow row) {
-        List<String> tags = row.getTags() == null
-                ? List.of()
-                : objectMapper.readValue(row.getTags(), new TypeReference<List<String>>() {
-                });
-        return new OrderReviewView(
-                String.valueOf(row.getId()),
-                String.valueOf(row.getOrderId()),
-                row.getRating(),
-                row.getContent(),
-                tags,
-                row.isAnonymous(),
-                UtcTimes.format(row.getCreatedAt()));
     }
 
     private static OrderSummary summary(OrderRow row) {
@@ -197,6 +212,19 @@ public class OrderQueryService {
         List<String> states = parseStates(query.getFirst("state"));
         DateRange range = parseDateRange(query.getFirst("from"), query.getFirst("to"));
         return new Filter(page, pageSize, states, range.startFrom(), range.endExclusive());
+    }
+
+    private static int[] parseAdminPaging(MultiValueMap<String, String> query) {
+        for (var entry : query.entrySet()) {
+            String name = entry.getKey();
+            if (!ADMIN_ALLOWED_PARAMS.contains(name) || entry.getValue().size() != 1) {
+                throw ApiException.invalid(FieldErrors.notAllowed(
+                        "/" + name, "本接口不接受该查询参数或重复参数"));
+            }
+        }
+        return new int[]{
+                parsePaging(query.getFirst("page"), "page", 1, 10000),
+                parsePaging(query.getFirst("pageSize"), "pageSize", 20, 100)};
     }
 
     private static int parsePaging(String raw, String field, int fallback, int max) {
