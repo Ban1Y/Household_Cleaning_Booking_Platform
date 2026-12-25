@@ -4,6 +4,7 @@ import com.jingjia.common.error.ApiException;
 import com.jingjia.common.error.ErrorCode;
 import com.jingjia.common.error.FieldErrors;
 import com.jingjia.common.identity.Role;
+import com.jingjia.server.analysis.AnalysisResults;
 import com.jingjia.server.catalog.AreaFormat;
 import com.jingjia.server.catalog.MoneyFormat;
 import com.jingjia.server.order.OrderAccess;
@@ -32,13 +33,16 @@ public class QuoteQueryService {
     private final OrderLifecycleMapper orders;
     private final UserMapper users;
     private final AdminAccess adminAccess;
+    private final AnalysisResults analyses;
 
     public QuoteQueryService(QuoteMapper quotes, OrderLifecycleMapper orders,
-                             UserMapper users, AdminAccess adminAccess) {
+                             UserMapper users, AdminAccess adminAccess,
+                             AnalysisResults analyses) {
         this.quotes = quotes;
         this.orders = orders;
         this.users = users;
         this.adminAccess = adminAccess;
+        this.analyses = analyses;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -48,7 +52,7 @@ public class QuoteQueryService {
         OrderRow order = orders.find(orderId);
         OrderAccess.requireVisible(order, actorId, role);
         int[] paging = parsePaging(query);
-        return page(orderId, paging[0], paging[1]);
+        return page(actorId, orderId, paging[0], paging[1], true);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -59,13 +63,16 @@ public class QuoteQueryService {
             throw ApiException.of(ErrorCode.RESOURCE_NOT_FOUND);
         }
         int[] paging = parsePaging(query);
-        return page(orderId, paging[0], paging[1]);
+        return page(0L, orderId, paging[0], paging[1], false);
     }
 
-    private QuoteListResult page(long orderId, int page, int pageSize) {
+    private QuoteListResult page(long actorId, long orderId, int page, int pageSize,
+                                 boolean includeAnalysis) {
         List<QuoteView> items = new ArrayList<>();
         for (QuoteRow row : quotes.list(orderId, pageSize, (page - 1) * pageSize)) {
-            items.add(QuoteView.from(row, snapshots(row.getId())));
+            Object analysis = includeAnalysis
+                    ? analyses.summary(actorId, orderId, row) : null;
+            items.add(QuoteView.from(row, snapshots(row.getId()), analysis));
         }
         long total = quotes.count(orderId);
         return new QuoteListResult(items, page, pageSize, total);

@@ -4,6 +4,7 @@ import com.jingjia.common.error.ApiException;
 import com.jingjia.common.error.ErrorCode;
 import com.jingjia.common.error.FieldErrors;
 import com.jingjia.common.identity.Role;
+import com.jingjia.server.analysis.AnalysisResults;
 import com.jingjia.server.catalog.AreaFormat;
 import com.jingjia.server.catalog.MoneyFormat;
 import com.jingjia.server.catalog.ServiceItemTierRow;
@@ -53,6 +54,7 @@ public class QuoteService {
     private final CommandExecutor commands;
     private final RequestDigest requestDigest;
     private final ObjectMapper objectMapper;
+    private final AnalysisResults analyses;
 
     public QuoteService(QuoteMapper quotes,
                         OrderLifecycleMapper orders,
@@ -60,7 +62,8 @@ public class QuoteService {
                         UserMapper users,
                         CommandExecutor commands,
                         RequestDigest requestDigest,
-                        ObjectMapper objectMapper) {
+                        ObjectMapper objectMapper,
+                        AnalysisResults analyses) {
         this.quotes = quotes;
         this.orders = orders;
         this.orderMapper = orderMapper;
@@ -68,6 +71,7 @@ public class QuoteService {
         this.commands = commands;
         this.requestDigest = requestDigest;
         this.objectMapper = objectMapper;
+        this.analyses = analyses;
     }
 
     public Role currentRole(long actorId, Role required) {
@@ -401,7 +405,7 @@ public class QuoteService {
 
         return CommandOutcome.created(
                 "/api/v1/orders/" + orderId + "/quotes/" + quote.getId(),
-                QuoteView.from(quote, List.copyOf(items)),
+                view(actorId, quote, List.copyOf(items)),
                 String.valueOf(orderId));
     }
 
@@ -530,8 +534,13 @@ public class QuoteService {
         orders.insertOperation(operation);
 
         return CommandOutcome.ok(
-                QuoteView.from(quote, snapshots(quoteId)),
+                view(actorId, quote, snapshots(quoteId)),
                 String.valueOf(orderId));
+    }
+
+    private QuoteView view(long actorId, QuoteRow quote, List<QuoteItemSnapshot> items) {
+        return QuoteView.from(quote, items,
+                analyses.summary(actorId, quote.getOrderId(), quote));
     }
 
     private LocalDateTime approvedTargetEnd(OrderRow row) {

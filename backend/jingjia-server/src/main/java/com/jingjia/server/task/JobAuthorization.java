@@ -44,12 +44,25 @@ public class JobAuthorization {
                 Long resourceQuoteId = parseLong(job.resourceId);
                 QuoteAccess quote = resourceQuoteId == null ? null : access.quote(resourceQuoteId);
                 OrderAccess order = quote == null ? null : access.order(quote.orderId);
+                String payloadQuoteId = payloadPath(payload, "quoteId", "quote_id");
+                Long payloadOrderId = payloadLong(payload, "orderId", "order_id");
+                int payloadVersion = payload.has("quoteVersion")
+                        ? payload.path("quoteVersion").asInt(-1)
+                        : payload.path("quote_version").asInt(-1);
+                String payloadHash = payload.has("contentHash")
+                        ? payload.path("contentHash").asString(null)
+                        : payload.path("content_hash").asString(null);
+                Long payloadActorId = payload.has("actorId")
+                        ? payloadLong(payload, "actorId", "actor_id")
+                        : null;
                 valid = quote != null && order != null
                         && (("EMPLOYER".equals(role) && order.employerId == job.actorId)
                         || ("CLEANER".equals(role) && order.cleanerId == job.actorId))
-                        && String.valueOf(job.resourceId).equals(payload.path("quoteId").asString())
-                        && payload.path("quoteVersion").asInt(-1) == quote.version
-                        && quote.contentHash.equals(payload.path("contentHash").asString());
+                        && String.valueOf(job.resourceId).equals(payloadQuoteId)
+                        && (payloadOrderId == null || payloadOrderId == quote.orderId)
+                        && (payloadActorId == null || payloadActorId == job.actorId)
+                        && payloadVersion == quote.version
+                        && quote.contentHash.equals(payloadHash);
             } else {
                 valid = false;
             }
@@ -65,6 +78,31 @@ public class JobAuthorization {
         try {
             return raw == null ? null : Long.parseLong(raw);
         } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String payloadPath(tools.jackson.databind.JsonNode payload,
+                                      String camel, String snake) {
+        tools.jackson.databind.JsonNode node = payload.get(camel);
+        if (node == null || node.isNull()) {
+            node = payload.get(snake);
+        }
+        return node == null || node.isNull() ? null : node.asString(null);
+    }
+
+    private static Long payloadLong(tools.jackson.databind.JsonNode payload,
+                                    String camel, String snake) {
+        tools.jackson.databind.JsonNode node = payload.get(camel);
+        if (node == null || node.isNull()) {
+            node = payload.get(snake);
+        }
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        try {
+            return node.isString() ? Long.parseLong(node.asString()) : node.asLong();
+        } catch (RuntimeException e) {
             return null;
         }
     }

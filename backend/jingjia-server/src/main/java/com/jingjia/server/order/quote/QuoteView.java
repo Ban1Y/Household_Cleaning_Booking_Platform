@@ -29,6 +29,10 @@ public record QuoteView(
         Object analysis) {
 
     public static QuoteView from(QuoteRow row, List<QuoteItemSnapshot> items) {
+        return from(row, items, null);
+    }
+
+    public static QuoteView from(QuoteRow row, List<QuoteItemSnapshot> items, Object analysis) {
         return new QuoteView(
                 String.valueOf(row.getId()),
                 String.valueOf(row.getOrderId()),
@@ -49,7 +53,7 @@ public record QuoteView(
                 row.getTerminalReason(),
                 row.getContentHash(),
                 items,
-                null);
+                analysis);
     }
 
     private static String nullableId(Long id) {
