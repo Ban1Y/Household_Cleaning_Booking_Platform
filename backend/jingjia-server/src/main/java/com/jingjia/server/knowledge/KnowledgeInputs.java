@@ -131,6 +131,38 @@ public final class KnowledgeInputs {
         }
     }
 
+    public static int page(String raw, String field, int fallback, int max) {
+        if (raw == null) {
+            return fallback;
+        }
+        if (!raw.matches("[1-9][0-9]{0,8}")) {
+            throw ApiException.invalid(FieldErrors.outOfRange(
+                    "/" + field, "分页参数超出范围"));
+        }
+        int value;
+        try {
+            value = Integer.parseInt(raw);
+        } catch (NumberFormatException e) {
+            throw ApiException.invalid(FieldErrors.outOfRange("/" + field, "分页参数超出范围"));
+        }
+        if (value > max) {
+            throw ApiException.invalid(FieldErrors.outOfRange("/" + field, "分页参数超出范围"));
+        }
+        return value;
+    }
+
+    public static String topicTag(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String tag = raw.strip().toUpperCase(Locale.ROOT);
+        if (!tag.matches("^[A-Z0-9_]{2,32}$")) {
+            throw ApiException.invalid(FieldErrors.invalidFormat(
+                    "/topicTag", "标签须匹配 ^[A-Z0-9_]{2,32}$"));
+        }
+        return tag;
+    }
+
     public static long id(String value, String field) {
         if (value == null || !value.matches("[1-9][0-9]{0,18}")) {
             throw ApiException.invalid(FieldErrors.invalidFormat(

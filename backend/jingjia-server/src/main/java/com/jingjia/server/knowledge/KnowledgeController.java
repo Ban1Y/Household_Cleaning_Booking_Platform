@@ -9,11 +9,13 @@ import com.jingjia.server.web.ApiResponse;
 import com.jingjia.server.web.RequestIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -42,6 +44,16 @@ public class KnowledgeController {
     @ModelAttribute
     public void authorize(@AuthenticationPrincipal Jwt jwt) {
         adminAccess.require(actorId(jwt));
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<KnowledgeDocumentListResult>> list(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam MultiValueMap<String, String> query,
+            HttpServletRequest request) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.of(request, service.list(actorId(jwt), query)));
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

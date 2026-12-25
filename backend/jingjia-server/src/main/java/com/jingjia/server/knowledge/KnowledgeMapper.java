@@ -7,6 +7,8 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.util.List;
+
 @Mapper
 public interface KnowledgeMapper {
 
@@ -25,6 +27,69 @@ public interface KnowledgeMapper {
 
     @Select("SELECT " + DOC + JOIN + "WHERE d.id = #{id}")
     KnowledgeRow byId(@Param("id") long id);
+
+    @Select({
+            "<script>SELECT " + DOC + JOIN
+                    + "WHERE 1=1 "
+                    + "<if test='key != null'>AND d.document_key = #{key} </if>"
+                    + "<if test='tag != null'>AND JSON_CONTAINS(d.topic_tags, JSON_QUOTE(#{tag})) </if>"
+                    + "ORDER BY d.document_key ASC, d.version DESC, d.id DESC "
+                    + "LIMIT #{limit} OFFSET #{offset}</script>"
+    })
+    List<KnowledgeRow> list(@Param("key") String key,
+                            @Param("tag") String tag,
+                            @Param("limit") int limit,
+                            @Param("offset") int offset);
+
+    @Select({
+            "<script>SELECT COUNT(*) FROM t_knowledge_document d WHERE 1=1 "
+                    + "<if test='key != null'>AND d.document_key = #{key} </if>"
+                    + "<if test='tag != null'>AND JSON_CONTAINS(d.topic_tags, JSON_QUOTE(#{tag})) </if>"
+                    + "</script>"
+    })
+    long count(@Param("key") String key, @Param("tag") String tag);
+
+    @Select("SELECT " + DOC + JOIN
+            + "WHERE d.version = h.active_version AND d.published = 1 "
+            + "AND (JSON_CONTAINS(d.topic_tags, JSON_QUOTE('GENERIC')) "
+            + "OR JSON_CONTAINS(d.topic_tags, JSON_QUOTE(#{tag}))) "
+            + "ORDER BY d.document_key ASC LIMIT 101")
+    List<KnowledgeRow> active(@Param("tag") String tag);
+
+    @Select("SELECT " + DOC + JOIN
+            + "WHERE d.version = h.active_version AND d.published = 1 "
+            + "ORDER BY d.document_key ASC, d.version DESC")
+    List<KnowledgeRow> allActive();
+
+    @Select("SELECT " + DOC + JOIN
+            + "WHERE d.document_key = #{key} AND d.version = #{version} "
+            + "AND d.published = 1 AND h.active_version = #{version}")
+    KnowledgeRow activeByKeyAndVersion(@Param("key") String key,
+                                       @Param("version") int version);
+
+    @Select({
+            "<script>SELECT " + DOC + JOIN
+                    + "WHERE d.published = 1 AND d.version = h.active_version "
+                    + "AND (JSON_CONTAINS(d.topic_tags, JSON_QUOTE('GENERIC')) "
+                    + "<if test='tags != null and tags.size() > 0'>"
+                    + "<foreach collection='tags' item='tag'>"
+                    + "OR JSON_CONTAINS(d.topic_tags, JSON_QUOTE(#{tag})) "
+                    + "</foreach></if>) "
+                    + "ORDER BY d.document_key ASC, d.version DESC LIMIT 101</script>"
+    })
+    List<KnowledgeRow> activeForTags(@Param("tags") List<String> tags);
+
+    @Select({
+            "<script>SELECT " + DOC + JOIN
+                    + "WHERE d.published = 1 AND d.version = h.active_version "
+                    + "AND (JSON_CONTAINS(d.topic_tags, JSON_QUOTE('GENERIC')) "
+                    + "<if test='tags != null and tags.size() > 0'>"
+                    + "<foreach collection='tags' item='tag'>"
+                    + "OR JSON_CONTAINS(d.topic_tags, JSON_QUOTE(#{tag})) "
+                    + "</foreach></if>) "
+                    + "ORDER BY d.document_key ASC, d.version DESC LIMIT 101</script>"
+    })
+    List<KnowledgeRow> activeTags(@Param("tags") List<String> tags);
 
     @Insert("INSERT IGNORE INTO t_knowledge_head(document_key, desired_version, active_version, "
             + "created_at, updated_at) VALUES(#{key}, 1, NULL, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
