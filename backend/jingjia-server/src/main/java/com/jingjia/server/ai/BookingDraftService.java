@@ -1,20 +1,27 @@
 package com.jingjia.server.ai;
 
+import com.jingjia.ai.booking.BookingDraft;
+import com.jingjia.ai.booking.BookingDraftParser;
+import com.jingjia.ai.booking.DraftValidationException;
+import com.jingjia.ai.booking.DraftValidator;
 import com.jingjia.common.error.ApiException;
 import com.jingjia.common.error.ErrorCode;
-import com.jingjia.ai.booking.BookingDraftParser;
 import com.jingjia.common.error.FieldErrors;
 import com.jingjia.common.identity.Role;
+import com.jingjia.server.catalog.ServiceItemMapper;
 import com.jingjia.server.user.UserEntity;
 import com.jingjia.server.user.UserMapper;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +31,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Pattern;
 
 @Service
 public class BookingDraftService {
@@ -31,6 +39,9 @@ public class BookingDraftService {
     private static final Set<String> BODY_FIELDS = Set.of("text", "timeZone");
     private static final String PROMPT_VERSION = "booking-draft-v1";
     private static final String SCENE = "BOOKING_DRAFT";
+    private static final String UTC_FORMAT =
+            "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$";
+    private static final Pattern UTC_TIME = Pattern.compile(UTC_FORMAT);
 
     private final BookingDraftParser parser;
     private final BookingAiProperties properties;
@@ -39,10 +50,11 @@ public class BookingDraftService {
     private final AiAdmission admission;
     private final AiCallLogService callLogs;
     private final Environment env;
+    private final ServiceItemMapper catalog;
 
     public BookingDraftService(BookingDraftParser parser, BookingAiProperties properties,
                                UserMapper users, AiRateLimiter rateLimiter, AiAdmission admission,
-                               AiCallLogService callLogs, Environment env) {
+                               AiCallLogService callLogs, Environment env, ServiceItemMapper catalog) {
         this.parser = parser;
         this.properties = properties;
         this.users = users;
@@ -50,6 +62,7 @@ public class BookingDraftService {
         this.admission = admission;
         this.callLogs = callLogs;
         this.env = env;
+        this.catalog = catalog;
     }
 
     public void requireEmployer(long actorId) {
@@ -75,11 +88,12 @@ public class BookingDraftService {
         String timeZone = parseTimeZone(body);
         rateLimiter.acquire(actorId, SCENE, properties.getBooking().getRateLimitPerMinute());
 
+        String catalogSummary = catalogSummary();
         String modelId = resolveModelId();
         AiCallRow log = new AiCallRow();
         log.scene = SCENE;
         log.actorId = actorId;
-        log.inputHash = sha256(text + "\n" + timeZone);
+        log.inputHash = sha256(text);
         log.promptVersion = PROMPT_VERSION;
         log.modelId = modelId;
         log.documentVersions = null;
@@ -89,7 +103,7 @@ public class BookingDraftService {
         BookingDraftParser.Parsed parsed;
         try (AiAdmission.Permit permit = admission.acquire()) {
             Future<BookingDraftParser.Parsed> future =
-                    permit.submit(() -> parser.parse(text, now, timeZone));
+                    permit.submit(() -> parser.parse(text, now, timeZone, catalogSummary));
             try {
                 parsed = future.get(properties.timeout().toMillis(), TimeUnit.MILLISECONDS);
             } catch (TimeoutException e) {
@@ -97,7 +111,8 @@ public class BookingDraftService {
                 finish(log, "TIMEOUT", "AI_UNAVAILABLE", started);
                 throw ApiException.of(ErrorCode.AI_UNAVAILABLE);
             } catch (ExecutionException e) {
-                finish(log, "FAILED", "AI_UNAVAILABLE", started);
+                boolean validation = isValidationFailure(e.getCause());
+                finish(log, validation ? "VALIDATION_FAILED" : "FAILED", "AI_UNAVAILABLE", started);
                 throw ApiException.of(ErrorCode.AI_UNAVAILABLE);
             } catch (InterruptedException e) {
                 future.cancel(true);
@@ -110,7 +125,18 @@ public class BookingDraftService {
             finish(log, "VALIDATION_FAILED", "AI_UNAVAILABLE", started);
             throw ApiException.of(ErrorCode.AI_UNAVAILABLE);
         }
-        requireEmployer(actorId);
+        try {
+            DraftValidator.validate(parsed.draft());
+        } catch (DraftValidationException e) {
+            finish(log, "VALIDATION_FAILED", "AI_UNAVAILABLE", started);
+            throw ApiException.of(ErrorCode.AI_UNAVAILABLE);
+        }
+        try {
+            requireEmployer(actorId);
+        } catch (ApiException e) {
+            finish(log, "FAILED", e.errorCode().name(), started);
+            throw e;
+        }
         if (parsed.modelId() != null && !parsed.modelId().isBlank()
                 && parsed.modelId().length() <= 64) {
             log.modelId = parsed.modelId();
@@ -120,19 +146,114 @@ public class BookingDraftService {
         log.totalTokens = validTokens(parsed.totalTokens());
         finish(log, "SUCCEEDED", null, started);
 
-        var draft = parsed.draft();
+        Processed processed = postProcess(parsed.draft(), text);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("aiParseId", String.valueOf(log.id));
-        data.put("houseHints", draft.houseHints());
-        data.put("needs", draft.needs() == null ? List.of() : draft.needs());
-        data.put("preferredTimeText", draft.preferredTimeText());
-        data.put("preferredTimeRange", draft.preferredTimeRange());
-        data.put("missingFields", List.of());
-        data.put("evidenceSpans", draft.evidenceSpans() == null ? List.of() : draft.evidenceSpans());
-        data.put("limitations", draft.limitations() == null ? List.of() : draft.limitations());
+        data.put("houseHints", processed.houseHints());
+        data.put("needs", processed.needs());
+        data.put("preferredTimeText", parsed.draft().preferredTimeText());
+        data.put("preferredTimeRange", processed.preferredTimeRange());
+        data.put("missingFields", processed.missingFields());
+        data.put("evidenceSpans", processed.evidenceSpans());
+        data.put("limitations", processed.limitations());
         data.put("modelId", log.modelId);
         data.put("promptVersion", PROMPT_VERSION);
         return data;
+    }
+
+    private static Processed postProcess(BookingDraft draft, String text) {
+        var limitations = new ArrayList<>(draft.limitations());
+        var hints = draft.houseHints();
+        BigDecimal area = null;
+        if (hints.areaSqm() != null) {
+            BigDecimal normalized = hints.areaSqm().setScale(2, RoundingMode.HALF_UP);
+            if (normalized.compareTo(new BigDecimal("10")) < 0
+                    || normalized.compareTo(new BigDecimal("1000")) > 0) {
+                limitations.add("面积超出支持范围，已置空");
+            } else {
+                area = normalized;
+            }
+        }
+        BookingDraft.TimeRange range = validRange(draft.preferredTimeRange(), limitations);
+        List<BookingDraft.EvidenceSpan> spans = draft.evidenceSpans().stream()
+                .filter(span -> validSpan(span, text))
+                .toList();
+        List<String> needs = List.copyOf(draft.needs());
+        List<String> missing = new ArrayList<>();
+        if (hints.layout() == null && area == null) {
+            missing.add("houseId");
+        }
+        if (hints.addressHint() == null) {
+            missing.add("address");
+        }
+        if (range == null) {
+            missing.add("serviceStart");
+        }
+        missing.add("cleanerId");
+        if (needs.isEmpty()) {
+            missing.add("items");
+        }
+        Map<String, Object> houseHints = new LinkedHashMap<>();
+        houseHints.put("layout", hints.layout());
+        houseHints.put("areaSqm", area == null ? null : area.toPlainString());
+        houseHints.put("labelHint", hints.labelHint());
+        houseHints.put("addressHint", hints.addressHint());
+        return new Processed(houseHints, needs, range, List.copyOf(missing),
+                spans, List.copyOf(limitations));
+    }
+
+    private static BookingDraft.TimeRange validRange(BookingDraft.TimeRange range,
+                                                     List<String> limitations) {
+        if (range == null) {
+            return null;
+        }
+        String earliest = range.earliest();
+        String latest = range.latest();
+        if (earliest == null || latest == null
+                || !UTC_TIME.matcher(earliest).matches()
+                || !UTC_TIME.matcher(latest).matches()) {
+            limitations.add("时间范围不合法，已置空");
+            return null;
+        }
+        try {
+            Instant from = Instant.parse(earliest);
+            Instant to = Instant.parse(latest);
+            if (to.isBefore(from)) {
+                limitations.add("时间范围不合法，已置空");
+                return null;
+            }
+        } catch (RuntimeException e) {
+            limitations.add("时间范围不合法，已置空");
+            return null;
+        }
+        return range;
+    }
+
+    private static boolean validSpan(BookingDraft.EvidenceSpan span, String text) {
+        if (span == null || span.start() < 0 || span.end() <= span.start()
+                || span.end() > text.length() || span.text() == null) {
+            return false;
+        }
+        return text.substring(span.start(), span.end()).equals(span.text());
+    }
+
+    private String catalogSummary() {
+        var items = catalog.listEnabled(50, 0);
+        if (items.isEmpty()) {
+            return null;
+        }
+        StringBuilder summary = new StringBuilder();
+        for (var item : items) {
+            if (!summary.isEmpty()) {
+                summary.append('\n');
+            }
+            summary.append(item.getCode())
+                    .append(" | ")
+                    .append(item.getName())
+                    .append(" | ")
+                    .append(item.getPricingMode() == null ? "" : item.getPricingMode().name());
+        }
+        return summary.toString();
     }
 
     private String parseText(JsonNode body) {
@@ -189,6 +310,17 @@ public class BookingDraftService {
         callLogs.insert(log);
     }
 
+    private static boolean isValidationFailure(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof DraftValidationException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
     private static Integer validTokens(Integer value) {
         return value != null && value >= 0 && value <= 1_000_000 ? value : null;
     }
@@ -200,5 +332,14 @@ public class BookingDraftService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private record Processed(
+            Map<String, Object> houseHints,
+            List<String> needs,
+            BookingDraft.TimeRange preferredTimeRange,
+            List<String> missingFields,
+            List<BookingDraft.EvidenceSpan> evidenceSpans,
+            List<String> limitations) {
     }
 }
