@@ -15,6 +15,14 @@ public interface ServiceItemMapper {
             + "ORDER BY id ASC LIMIT #{limit} OFFSET #{offset}")
     List<ServiceItemRow> listEnabled(@Param("limit") int limit, @Param("offset") int offset);
 
+    @Select("SELECT " + COLUMNS + " FROM t_service_item WHERE id = #{id} AND enabled = 1")
+    ServiceItemRow findEnabled(@Param("id") long id);
+
+    @Select("<script>SELECT " + COLUMNS + " FROM t_service_item WHERE enabled = 1 AND id IN "
+            + "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach> "
+            + "ORDER BY id ASC</script>")
+    List<ServiceItemRow> findEnabledByIds(@Param("ids") List<Long> ids);
+
     @Select("SELECT COUNT(*) FROM t_service_item WHERE enabled = 1")
     long countEnabled();
 

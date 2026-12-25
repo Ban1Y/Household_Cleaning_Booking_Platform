@@ -1,6 +1,7 @@
 package com.jingjia.ai.conversation;
 
 import java.util.List;
+import java.util.Map;
 
 /** server 只使用业务端口；会话记忆、Advisor 与工具循环的 Spring AI 类型留在 ai 模块。 */
 public interface ConversationAssistant {
@@ -19,6 +20,26 @@ public interface ConversationAssistant {
         List<String> toolCalls();
 
         List<String> citations();
+
+        default List<Map<String, String>> citationDetails() {
+            return List.of();
+        }
+
+        default String modelId() {
+            return null;
+        }
+
+        default Integer promptTokens() {
+            return null;
+        }
+
+        default Integer completionTokens() {
+            return null;
+        }
+
+        default Integer totalTokens() {
+            return null;
+        }
     }
 
     interface ReadTools {
